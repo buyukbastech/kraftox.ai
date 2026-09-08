@@ -33,3 +33,6 @@ vite.config.ts.timestamp-*
 *.sln
 *.sw?
 
+
+# Supabase temp
+supabase/.temp

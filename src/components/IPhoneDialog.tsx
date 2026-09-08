@@ -123,9 +123,11 @@ const IPhoneDialog = ({ open, onOpenChange }: IPhoneDialogProps) => {
         const agentId = LANGUAGE_AGENTS[selectedLanguage];
         console.log("Starting call with agent:", agentId, "Language:", selectedLanguage);
 
-        console.log("Calling quick-endpoint function with agent:", agentId);
+        console.log("Calling Retell API for agent:", agentId);
         let data: any = null;
         let functionError: any = null;
+
+        const RETELL_API_KEY = import.meta.env.VITE_RETELL_API_KEY || "key_bdf392e2ad240b391fb5189e24df";
 
         // Try using local development proxy first if we are running in Vite dev mode
         const isDev = import.meta.env.DEV;
@@ -149,27 +151,35 @@ const IPhoneDialog = ({ open, onOpenChange }: IPhoneDialogProps) => {
               functionError = new Error(`Proxy error: ${proxyResponse.status} - ${errText}`);
             }
           } catch (proxyError: any) {
-            console.warn("Error calling Vite proxy, falling back to Supabase:", proxyError);
+            console.warn("Error calling Vite proxy, falling back to direct Retell API:", proxyError);
             functionError = proxyError;
           }
         }
 
-        // If not in dev or if the proxy failed, invoke remote Supabase function
+        // If proxy failed or not in dev, call Retell API directly
         if (!data) {
-          console.log("Invoking remote Supabase function 'quick-endpoint'...");
+          console.log("Calling Retell API directly...");
           try {
-            const { data: supabaseData, error: supabaseError } = await supabase.functions.invoke('quick-endpoint', {
-              body: { agent_id: agentId }
+            const retellResponse = await fetch('https://api.retellai.com/v2/create-web-call', {
+              method: 'POST',
+              headers: {
+                'Authorization': `Bearer ${RETELL_API_KEY}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({ agent_id: agentId }),
             });
-            
-            if (supabaseError) {
-              functionError = supabaseError;
+
+            if (retellResponse.ok) {
+              data = await retellResponse.json();
+              console.log("Successfully fetched access token via direct Retell API:", data);
             } else {
-              data = supabaseData;
+              const errText = await retellResponse.text();
+              console.warn("Direct Retell API request failed:", retellResponse.status, errText);
+              functionError = new Error(`Retell API error: ${retellResponse.status} - ${errText}`);
             }
-          } catch (supabaseInvokeError: any) {
-            console.error("Supabase function invocation crashed:", supabaseInvokeError);
-            functionError = supabaseInvokeError;
+          } catch (directError: any) {
+            console.error("Direct Retell API call failed:", directError);
+            functionError = directError;
           }
         }
 
